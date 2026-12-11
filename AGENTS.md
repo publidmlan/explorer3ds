@@ -31,7 +31,7 @@ explorer3ds/
 ├── Dockerfile           # Entorno de build alternativo
 ├── README.md            # Uso y limites para el usuario
 ├── LOGICA.md            # Arquitectura, API y decisiones tecnicas
-├── releases/            # Versiones antiguas empaquetadas
+├── releases/            # Versiones empaquetadas (incluye Explorer3DS v1.2)
 └── icon.png
 ```
 

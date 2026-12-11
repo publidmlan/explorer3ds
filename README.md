@@ -275,11 +275,15 @@ explorer3ds/
 ├── Dockerfile         Compilación con la imagen oficial devkitARM
 ├── build.ps1          Compilación en Windows (Docker o WSL)
 ├── out/               Binarios compilados (3DSX + SMDH)
-└── releases/          Copias históricas heredadas de Recibe3DS v1.0/v1.1
+└── releases/          Recibe3DS v1.0/v1.1 y Explorer3DS v1.2 compilado
 ```
 
 Los binarios ya compilados están en `out\Explorer3DS.3dsx` y
 `out\Explorer3DS.smdh`; cópialos a `SD:/3ds/Explorer3DS/`.
+
+La última release empaquetada, con binario, SMDH, fuente y hashes, está en
+`releases\v1.2_20261129\`. Es la opción recomendada si solo quieres copiar
+la app a la SD sin compilar.
 
 ## Solución de problemas
 

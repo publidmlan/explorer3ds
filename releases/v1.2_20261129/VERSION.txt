@@ -1,0 +1,81 @@
+Explorer3DS v1.2 - 2026-11-29
+==============================
+
+Primera release publica de Explorer3DS, la evolucion de Recibe3DS con
+explorador web de la SD. Compilada el 2026-11-29 y publicada el 2026-12-11.
+
+Esta carpeta es autonoma: contiene el binario, el SMDH, el Makefile, el
+icono y el codigo fuente exacto de esta version.
+
+Instalacion
+-----------
+Copiar a la SD:
+
+  Explorer3DS.3dsx  ->  SD:/3ds/Explorer3DS/Explorer3DS.3dsx
+  Explorer3DS.smdh  ->  SD:/3ds/Explorer3DS/Explorer3DS.smdh
+
+Arrancar desde el Homebrew Launcher. La app muestra en pantalla la IP y la
+URL que hay que abrir en el navegador del PC:
+
+  http://<IP-de-la-3DS>:8080/
+
+Funciones
+---------
+- Servidor HTTP en la 3DS; el PC solo necesita un navegador.
+- Subida de archivos con CRC-32 calculado en el navegador y verificado en
+  la consola. Si el CRC falla, se borra el archivo parcial.
+- Explorador web: navegar, crear carpeta, copiar, mover, renombrar, borrar,
+  descargar archivos y descargar carpetas como ZIP.
+- Comprimir seleccion y extraer ZIP con progreso real en la web y en la
+  pantalla inferior de la 3DS.
+- Cancelacion con B de cualquier operacion con barra activa.
+- Historial circular en la pantalla inferior con formato:
+  #nombre> accion
+- Los cambios de destino no se registran en el Historial.
+
+Cambios y correcciones importantes
+----------------------------------
+- Extraccion ZIP reescrita: se leen EOCD y directorio central, los bytes
+  comprimidos se obtienen con minizip en modo raw y se inflan con zlib
+  (deflate raw). El CRC se calcula con la misma tabla que las subidas y se
+  acepta el CRC del directorio central, la cabecera local o el data
+  descriptor.
+- Soporte correcto de ZIPs con data descriptor (flag bit 3), como el ZIP de
+  prueba Chrono Trigger [NDS] Espanol.zip.
+- Se elimino el falso "CRC incorrecto" que daba la minizip antigua en ZIPs
+  validos.
+- La pantalla superior muestra "ENVIANDO..." durante una subida, en vez del
+  resultado de la subida anterior.
+- Descarga de carpetas como ZIP temporal con el nombre original.
+- Descarga de archivos con su nombre original mediante
+  Content-Disposition.
+- Progreso ZIP por Transfer-Encoding: chunked, sin bloquear el navegador.
+- Hilo ZIP con 192 KB de pila para evitar el crash de zipOpen3().
+- Buffers grandes de operaciones SD en static para evitar desbordar la pila.
+
+Limites conocidos
+-----------------
+- Solo HTTP en LAN; no hay HTTPS ni certificado.
+- ZIP: maximo 2000 elementos y 2 GB extraidos por operacion.
+- No se admiten ZIP cifrados con contrasena ni ZIP64.
+- La extraccion nunca sobrescribe: usa _1, _2, etc.
+- El puerto es fijo: 8080.
+
+Compilar
+--------
+Requiere devkitPro con devkitARM, libctru y 3ds-zlib/minizip.
+
+  make
+
+Salida:
+
+  out/Explorer3DS.3dsx
+  out/Explorer3DS.smdh
+
+Hashes SHA-256
+--------------
+Explorer3DS.3dsx:
+D2FF1C51A98E81B7E98EBD0FBF02A819BA423C2C190684B133E6BD9C8DF0AF9A
+
+Explorer3DS.smdh:
+15048109CF6C87510859D79078D5DBD61317954843463DE2485636D2C624FFCC
