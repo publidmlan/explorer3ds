@@ -1,0 +1,843 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explorer3DS</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #16324f;
+    background: linear-gradient(135deg, #dceeff, #f4f9ff 55%, #d8e7ff);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 16px;
+    gap: 24px;
+  }
+  .card {
+    width: min(960px, 100%);
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 14px 40px rgba(22, 50, 79, .16);
+    padding: 30px;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  h2 { margin: 0 0 4px; font-size: 22px; }
+  .sub { margin: 0 0 24px; color: #5c7894; }
+  .drop {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 170px;
+    margin: 0 auto;
+    border: 2px dashed #8ab4dc;
+    border-radius: 14px;
+    background: #f7fbff;
+    padding: 40px 24px;
+    text-align: center;
+    transition: .15s;
+    cursor: pointer;
+  }
+  .drop:hover, .drop.over { border-color: #2878c8; background: #eaf4ff; }
+  .drop strong { display: block; font-size: 18px; }
+  .drop span { color: #68859f; }
+  input[type=file] { display: none; }
+  .btn {
+    display: inline-block;
+    margin-top: 20px;
+    background: #2878c8;
+    color: #fff;
+    border: 0;
+    border-radius: 10px;
+    padding: 11px 22px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:disabled { background: #a9bfd3; cursor: default; }
+  .progress { margin-top: 22px; display: none; }
+  .bar { height: 12px; background: #e3edf6; border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: #2e9e6b; transition: width .1s linear; }
+  .info { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 14px; color: #5c7894; }
+  .info #name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .info #speed { white-space: nowrap; color: #208457; font-weight: 600; }
+  .info #percent { white-space: nowrap; }
+  .status { margin-top: 14px; min-height: 24px; font-weight: 600; }
+  .ok { color: #208457; }
+  .err { color: #c0392b; }
+  ul { margin: 12px 0 0; padding-left: 20px; color: #43627f; }
+  .pending { margin-top: 16px; }
+  .pending strong { font-size: 14px; color: #5c7894; }
+  .pending ul { margin: 6px 0 0; color: #16324f; }
+  .pending li { font-size: 14px; margin-bottom: 4px; word-break: break-all; }
+  .hint { margin-top: 26px; font-size: 13px; color: #7b93a8; border-top: 1px solid #e6eef6; padding-top: 14px; }
+
+  /* Explorador */
+  .toolbar, .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+  }
+  .toolbar input[type=text] {
+    flex: 1 1 260px;
+    min-width: 180px;
+    font: inherit;
+    padding: 10px 12px;
+    border: 1px solid #b8d2e8;
+    border-radius: 10px;
+    color: #16324f;
+    background: #f7fbff;
+  }
+  .btn.small {
+    margin: 0;
+    padding: 9px 14px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+  .btn.gray { background: #5c7894; }
+  .btn.red { background: #c0392b; }
+  .btn.green { background: #208457; }
+  .chip {
+    display: inline-block;
+    padding: 5px 10px;
+    border-radius: 99px;
+    background: #eaf4ff;
+    color: #2878c8;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .filelist {
+    border: 1px solid #e1ebf5;
+    border-radius: 12px;
+    overflow: hidden;
+    max-height: 440px;
+    overflow-y: auto;
+    background: #fbfdff;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid #eef4fa;
+    font-size: 15px;
+  }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: #f0f7ff; }
+  .row.sel { background: #e3f0ff; }
+  .row input[type=checkbox] { width: 17px; height: 17px; cursor: pointer; }
+  .row .ico { width: 24px; text-align: center; }
+  .row .nm {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    word-break: break-all;
+  }
+  .row .nm.dir { color: #2878c8; font-weight: 600; cursor: pointer; }
+  .row .sz { color: #68859f; font-size: 13px; white-space: nowrap; }
+  .empty { padding: 26px; text-align: center; color: #7b93a8; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>Enviar archivo a la 3DS</h1>
+  <p class="sub">Los archivos se guardan en la carpeta abierta en el explorador de abajo.</p>
+
+  <label class="drop" id="drop">
+    <strong>Arrastra tus archivos aquí</strong>
+    <span>o haz clic para elegirlos</span>
+    <input type="file" id="file" multiple>
+  </label>
+
+  <button class="btn" id="send" disabled>Enviar</button>
+
+  <div class="pending" id="pending" hidden>
+    <strong>Archivos listos:</strong>
+    <ul id="pendingList"></ul>
+  </div>
+
+  <div class="progress" id="progress">
+    <div class="bar"><i id="fill"></i></div>
+    <div class="info"><span id="name"></span><span id="speed">0 B/s</span><span id="percent">0%</span></div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <ul id="done"></ul>
+
+  <p class="hint">Mantén la aplicación abierta en la 3DS. No hace falta instalar nada en este equipo.</p>
+</main>
+
+<main class="card">
+  <h2>Explorador de archivos de la SD</h2>
+  <p class="sub">Navega por la tarjeta SD, gestiona archivos y elige dónde se guardan las subidas.</p>
+
+  <div class="toolbar">
+    <input type="text" id="path" value="/" aria-label="Ruta" spellcheck="false">
+    <button class="btn small" id="go">Ir</button>
+    <button class="btn small gray" id="up">↑ Subir</button>
+    <button class="btn small gray" id="root">Raíz</button>
+    <button class="btn small gray" id="refresh">Actualizar</button>
+    <button class="btn small green" id="mkdir">Nueva carpeta</button>
+  </div>
+
+  <div class="actions">
+    <button class="btn small" id="copy">Copiar</button>
+    <button class="btn small" id="cut">Cortar</button>
+    <button class="btn small green" id="paste" disabled>Pegar</button>
+    <button class="btn small gray" id="rename">Renombrar</button>
+    <button class="btn small red" id="delete">Borrar</button>
+    <button class="btn small gray" id="download">Descargar</button>
+    <button class="btn small green" id="zipPack">Comprimir ZIP</button>
+    <button class="btn small gray" id="zipUnpack">Extraer ZIP</button>
+    <span class="chip" id="clip">Portapapeles: vacío</span>
+  </div>
+
+  <div class="filelist" id="list"><div class="empty">Cargando...</div></div>
+  <div class="progress" id="zipProgress">
+    <div class="bar"><i id="zipFill"></i></div>
+    <div class="info"><span id="zipName">Trabajando en la 3DS...</span><span id="zipPercent">0%</span></div>
+  </div>
+  <div class="status" id="expStatus"></div>
+
+  <p class="hint">La carpeta que estés viendo aquí es el destino de los archivos que envíes arriba.
+    Marca varios elementos con las casillas para copiarlos, cortarlos o borrarlos.
+    <strong>Comprimir ZIP</strong> crea un zip aquí con lo seleccionado; <strong>Extraer ZIP</strong> lo descomprime aquí.
+    Haz clic en el nombre de una carpeta para entrar. Los archivos se descargan de uno en uno; las carpetas se bajan como <code>.zip</code>.</p>
+</main>
+
+<script>
+/* La carpeta abierta en el explorador es el destino de las subidas. */
+let explorerCwd = '/';
+
+(function () {
+  const fileInput = document.getElementById('file');
+  const drop = document.getElementById('drop');
+  const sendBtn = document.getElementById('send');
+  const progress = document.getElementById('progress');
+  const fill = document.getElementById('fill');
+  const nameEl = document.getElementById('name');
+  const speedEl = document.getElementById('speed');
+  const percentEl = document.getElementById('percent');
+  const statusEl = document.getElementById('status');
+  const doneEl = document.getElementById('done');
+  const pending = document.getElementById('pending');
+  const pendingList = document.getElementById('pendingList');
+
+  let files = [];
+  let speed = 0, speedWindowStart = 0, speedWindowBytes = 0, lastLoaded = 0;
+
+  function human(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = 'status ' + (cls || '');
+  }
+
+  function renderPending() {
+    pendingList.innerHTML = '';
+    for (const f of files) {
+      const li = document.createElement('li');
+      li.textContent = f.file.name + ' (' + human(f.file.size) + ') CRC ' + f.crc;
+      pendingList.appendChild(li);
+    }
+    pending.hidden = files.length === 0;
+  }
+
+  /* CRC-32 IEEE: se calcula aqui y la 3DS lo vuelve a calcular al recibir. */
+  const CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++)
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(file) {
+    return new Promise(function (resolve, reject) {
+      const READ = 1024 * 1024;
+      const reader = new FileReader();
+      let offset = 0;
+      let crc = 0xFFFFFFFF;
+
+      function next() {
+        if (offset >= file.size) {
+          resolve(((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0'));
+          return;
+        }
+        reader.readAsArrayBuffer(file.slice(offset, Math.min(offset + READ, file.size)));
+      }
+
+      reader.onload = function () {
+        const bytes = new Uint8Array(reader.result);
+        for (let i = 0; i < bytes.length; i++)
+          crc = (CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8)) >>> 0;
+        offset += bytes.length;
+        next();
+      };
+      reader.onerror = function () {
+        reject(reader.error || new Error('No se pudo leer el archivo'));
+      };
+      next();
+    });
+  }
+
+  async function addFiles(list) {
+    const arr = Array.from(list);
+    if (!arr.length) return;
+    sendBtn.disabled = true;
+    setStatus('Calculando CRC de ' + arr.length + ' archivo(s)...');
+    try {
+      for (const file of arr) {
+        files.push({ file: file, crc: await crc32(file) });
+        renderPending();
+      }
+      sendBtn.disabled = files.length === 0;
+      setStatus(files.length + ' archivo(s) listo(s), CRC calculado.');
+    } catch (e) {
+      sendBtn.disabled = files.length === 0;
+      setStatus('No se pudo calcular el CRC: ' + (e.message || e), 'err');
+    }
+  }
+
+  fileInput.addEventListener('change', function () {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { addFiles(e.dataTransfer.files); });
+
+  function resetSpeed() {
+    speed = 0;
+    speedWindowStart = 0;
+    speedWindowBytes = 0;
+    lastLoaded = 0;
+    speedEl.textContent = '0 B/s';
+  }
+
+  function progressUI(sum, total, extra) {
+    const now = performance.now();
+    if (sum < lastLoaded) lastLoaded = sum;
+    speedWindowBytes += sum - lastLoaded;
+    lastLoaded = sum;
+    if (!speedWindowStart) speedWindowStart = now;
+    const dt = now - speedWindowStart;
+    if (dt >= 500) {
+      speed = speedWindowBytes * 1000 / dt;
+      speedWindowStart = now;
+      speedWindowBytes = 0;
+    }
+    speedEl.textContent = human(speed) + '/s';
+    const pct = total ? Math.round(sum * 100 / total) : 100;
+    fill.style.width = pct + '%';
+    percentEl.textContent = pct + '%';
+    nameEl.textContent = extra;
+  }
+
+  function upload(entry) {
+    const file = entry.file;
+    resetSpeed();
+    return new Promise(function (resolve) {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/upload', true);
+      xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+      xhr.setRequestHeader('X-File-CRC', entry.crc);
+      xhr.setRequestHeader('X-Upload-Path', encodeURIComponent(explorerCwd));
+      xhr.upload.onprogress = function (e) {
+        if (!e.lengthComputable) return;
+        progressUI(e.loaded, e.total,
+          file.name + ' - ' + human(e.loaded) + ' / ' + human(e.total));
+      };
+      xhr.onload = function () {
+        if (xhr.status === 200) resolve(true);
+        else resolve((xhr.responseText || ('Error HTTP ' + xhr.status)).replace(/<[^>]+>/g, ' ').trim());
+      };
+      xhr.onerror = function () { resolve('No se pudo conectar con la 3DS.'); };
+      xhr.send(file);
+    });
+  }
+
+  sendBtn.addEventListener('click', async function () {
+    if (!files.length) return;
+    sendBtn.disabled = true;
+    progress.style.display = 'block';
+    const queue = files;
+    files = [];
+    renderPending();
+
+    for (const entry of queue) {
+      const file = entry.file;
+      setStatus('Enviando ' + file.name + '...');
+      resetSpeed();
+      fill.style.width = '0%';
+      percentEl.textContent = '0%';
+      nameEl.textContent = file.name + ' - ' + human(file.size);
+      const result = await upload(entry);
+      const li = document.createElement('li');
+      if (result === true) {
+        li.textContent = 'Guardado: ' + file.name + ' (CRC ' + entry.crc + ' correcto)';
+        li.className = 'ok';
+        setStatus('Guardado: ' + file.name + ' (CRC correcto)', 'ok');
+      } else {
+        li.textContent = 'Error con ' + file.name + ': ' + result;
+        li.className = 'err';
+        setStatus('Error con ' + file.name, 'err');
+      }
+      doneEl.appendChild(li);
+    }
+
+    progress.style.display = 'none';
+    sendBtn.disabled = files.length !== 0;
+  });
+})();
+
+(function () {
+  const pathInput = document.getElementById('path');
+  const listEl = document.getElementById('list');
+  const statusEl = document.getElementById('expStatus');
+  const clipEl = document.getElementById('clip');
+  const pasteBtn = document.getElementById('paste');
+  const zipProgress = document.getElementById('zipProgress');
+  const zipFill = document.getElementById('zipFill');
+  const zipName = document.getElementById('zipName');
+  const zipPercent = document.getElementById('zipPercent');
+
+  let cwd = '/';
+  let entries = [];
+  let selected = new Set();
+  let clipboard = { mode: '', items: [] };
+
+  function human(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = 'status ' + (cls || '');
+  }
+
+  function join(path, name) {
+    return path === '/' ? '/' + name : path + '/' + name;
+  }
+
+  function parent(path) {
+    if (path === '/') return '/';
+    const i = path.lastIndexOf('/');
+    return i <= 0 ? '/' : path.slice(0, i);
+  }
+
+  function basename(path) {
+    const i = path.lastIndexOf('/');
+    return i < 0 ? path : path.slice(i + 1);
+  }
+
+  /* La 3DS manda el nombre definitivo en Content-Disposition. El de la
+     peticion no sirve para carpetas: se bajan como <carpeta>.zip. */
+  function downloadName(res, fallback) {
+    const cd = res.headers.get('Content-Disposition') || '';
+    let m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    if (m) {
+      try { return decodeURIComponent(m[1].trim()); }
+      catch (e) { return fallback; }
+    }
+    m = /filename="([^"]*)"/i.exec(cd);
+    return m ? m[1] : fallback;
+  }
+
+  function chosen() {
+    return Array.from(selected);
+  }
+
+  function updateClip() {
+    const n = clipboard.items.length;
+    clipEl.textContent = n
+      ? 'Portapapeles: ' + n + ' elemento(s) (' + (clipboard.mode === 'cut' ? 'cortar' : 'copiar') + ')'
+      : 'Portapapeles: vacío';
+    pasteBtn.disabled = n === 0;
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url, { cache: 'no-store' });
+    let data;
+    try { data = await res.json(); }
+    catch (e) { throw new Error('Respuesta no válida de la 3DS (HTTP ' + res.status + ')'); }
+    if (!data.ok) throw new Error(data.message || ('Error HTTP ' + res.status));
+    return data;
+  }
+
+  async function load(path) {
+    setStatus('Cargando ' + path + '...');
+    try {
+      const data = await getJson('/api/list?path=' + encodeURIComponent(path));
+      cwd = data.path;
+      explorerCwd = cwd;
+      pathInput.value = cwd;
+      entries = data.items || [];
+      selected.clear();
+      render();
+      setStatus(data.truncated
+        ? cwd + ' · mostrando solo los primeros elementos'
+        : cwd + ' · ' + entries.length + ' elemento(s)', data.truncated ? 'err' : '');
+      try { await postDest(cwd); } catch (e) { /* aviso no critico */ }
+    } catch (e) {
+      setStatus('No se pudo listar: ' + e.message, 'err');
+    }
+  }
+
+  function render() {
+    listEl.innerHTML = '';
+    if (!entries.length) {
+      const div = document.createElement('div');
+      div.className = 'empty';
+      div.textContent = 'Carpeta vacía';
+      listEl.appendChild(div);
+      return;
+    }
+    for (const item of entries) {
+      const full = join(cwd, item.n);
+      const row = document.createElement('div');
+      row.className = 'row' + (selected.has(full) ? ' sel' : '');
+
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = selected.has(full);
+      box.addEventListener('change', function () {
+        if (box.checked) selected.add(full); else selected.delete(full);
+        row.classList.toggle('sel', box.checked);
+      });
+
+      const ico = document.createElement('span');
+      ico.className = 'ico';
+      ico.textContent = item.d ? '📁' : '📄';
+
+      const nm = document.createElement('span');
+      nm.className = 'nm' + (item.d ? ' dir' : '');
+      nm.textContent = item.n;
+      nm.title = full;
+      if (item.d) nm.addEventListener('click', function () { load(full); });
+
+      const sz = document.createElement('span');
+      sz.className = 'sz';
+      sz.textContent = item.d ? 'carpeta' : human(item.s);
+
+      row.appendChild(box);
+      row.appendChild(ico);
+      row.appendChild(nm);
+      row.appendChild(sz);
+      listEl.appendChild(row);
+    }
+  }
+
+  async function op(params) {
+    const body = new URLSearchParams();
+    for (const k of Object.keys(params)) {
+      const v = params[k];
+      if (Array.isArray(v)) v.forEach(function (x) { body.append(k, x); });
+      else body.append(k, v);
+    }
+    try {
+      const data = await getJsonFetch('/api/op', body);
+      setStatus(data.message || 'Operación completada', 'ok');
+      selected.clear();
+      if (clipboard.mode === 'cut') clipboard.items = [];
+      updateClip();
+      await load(cwd);
+      return true;
+    } catch (e) {
+      setStatus('Error: ' + e.message, 'err');
+      return false;
+    }
+  }
+
+  function zipBar(pct, label) {
+    if (pct < 0) pct = 0;
+    if (pct > 100) pct = 100;
+    zipFill.style.width = pct + '%';
+    zipPercent.textContent = pct + '%';
+    if (label) zipName.textContent = label;
+  }
+
+  /* /api/zip responde en trozos: cada linea JSON es un avance. El PC ve
+     la barra moverse mientras la 3DS comprime o extrae. */
+  async function postZip(params, onProgress) {
+    const body = new URLSearchParams();
+    for (const k of Object.keys(params)) {
+      const v = params[k];
+      if (Array.isArray(v)) v.forEach(function (x) { body.append(k, x); });
+      else body.append(k, v);
+    }
+    const res = await fetch('/api/zip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+      body: body.toString(),
+      cache: 'no-store'
+    });
+
+    let last = null;
+    function handleLine(line) {
+      line = line.trim();
+      if (!line) return;
+      const obj = JSON.parse(line);
+      last = obj;
+      if (obj.pct !== undefined) onProgress(obj.pct, obj.label || '');
+    }
+
+    if (res.body && res.body.getReader) {
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buf = '';
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        buf += decoder.decode(part.value, { stream: true });
+        let idx;
+        while ((idx = buf.indexOf('\n')) >= 0) {
+          handleLine(buf.slice(0, idx));
+          buf = buf.slice(idx + 1);
+        }
+      }
+      buf += decoder.decode();
+      handleLine(buf);
+    } else {
+      const text = await res.text();
+      text.split('\n').forEach(handleLine);
+    }
+
+    if (!last) throw new Error('Respuesta vacía de la 3DS (HTTP ' + res.status + ')');
+    if (!last.ok) throw new Error(last.message || ('Error HTTP ' + res.status));
+    return last;
+  }
+
+  async function zipAction(params, title) {
+    zipProgress.style.display = 'block';
+    zipBar(0, title);
+    try {
+      const data = await postZip(params, zipBar);
+      setStatus(data.message || 'Operación completada', 'ok');
+      selected.clear();
+      updateClip();
+      await load(cwd);
+      return true;
+    } catch (e) {
+      setStatus('Error: ' + e.message, 'err');
+      zipName.textContent = 'Error: ' + e.message;
+      return false;
+    } finally {
+      window.setTimeout(function () { zipProgress.style.display = 'none'; }, 1200);
+    }
+  }
+
+  async function getJsonFetch(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+      body: body.toString(),
+      cache: 'no-store'
+    });
+    let data;
+    try { data = await res.json(); }
+    catch (e) { throw new Error('Respuesta no válida de la 3DS (HTTP ' + res.status + ')'); }
+    if (!data.ok) throw new Error(data.message || ('Error HTTP ' + res.status));
+    return data;
+  }
+
+  async function postDest(path) {
+    const body = new URLSearchParams();
+    body.append('path', path);
+    return getJsonFetch('/api/dest', body);
+  }
+
+  function need(n) {
+    const s = chosen();
+    if (s.length < n) {
+      setStatus('Selecciona al menos ' + n + ' elemento(s).', 'err');
+      return null;
+    }
+    return s;
+  }
+
+  document.getElementById('go').addEventListener('click', function () {
+    load(pathInput.value.trim() || '/');
+  });
+  pathInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') load(pathInput.value.trim() || '/');
+  });
+  document.getElementById('up').addEventListener('click', function () { load(parent(cwd)); });
+  document.getElementById('root').addEventListener('click', function () { load('/'); });
+  document.getElementById('refresh').addEventListener('click', function () { load(cwd); });
+
+  document.getElementById('mkdir').addEventListener('click', async function () {
+    const name = prompt('Nombre de la nueva carpeta:');
+    if (name === null) return;
+    await op({ op: 'mkdir', path: cwd, name: name });
+  });
+
+  document.getElementById('copy').addEventListener('click', function () {
+    const s = need(1);
+    if (!s) return;
+    clipboard = { mode: 'copy', items: s };
+    updateClip();
+    setStatus(s.length + ' elemento(s) listos para copiar. Entra en la carpeta destino y pulsa Pegar.');
+  });
+
+  document.getElementById('cut').addEventListener('click', function () {
+    const s = need(1);
+    if (!s) return;
+    clipboard = { mode: 'cut', items: s };
+    updateClip();
+    setStatus(s.length + ' elemento(s) listos para mover. Entra en la carpeta destino y pulsa Pegar.');
+  });
+
+  pasteBtn.addEventListener('click', async function () {
+    if (!clipboard.items.length) return;
+    await op({
+      op: clipboard.mode === 'cut' ? 'move' : 'copy',
+      src: clipboard.items.slice(),
+      dst: cwd
+    });
+  });
+
+  document.getElementById('rename').addEventListener('click', async function () {
+    const s = need(1);
+    if (!s) return;
+    if (s.length !== 1) {
+      setStatus('Renombra un solo elemento cada vez.', 'err');
+      return;
+    }
+    const old = s[0].slice(s[0].lastIndexOf('/') + 1);
+    const name = prompt('Nuevo nombre:', old);
+    if (name === null || !name) return;
+    await op({ op: 'rename', src: s[0], dst: cwd, name: name });
+  });
+
+  document.getElementById('delete').addEventListener('click', async function () {
+    const s = need(1);
+    if (!s) return;
+    if (!confirm('¿Borrar ' + s.length + ' elemento(s) de la SD? Esta acción no se puede deshacer.')) return;
+    await op({ op: 'delete', src: s.slice() });
+  });
+
+  document.getElementById('download').addEventListener('click', async function () {
+    const s = need(1);
+    if (!s) return;
+    if (s.length !== 1) {
+      setStatus('Descarga un solo elemento cada vez.', 'err');
+      return;
+    }
+
+    /* Descargamos con fetch para saber cuando termina de verdad: asi el
+       estado deja de decir "Descargando..." y el nombre lo pone el
+       atributo download (la 3DS tambien envia Content-Disposition). Una
+       carpeta se recibe como <nombre>.zip. */
+    const path = s[0];
+    const requested = basename(path);
+    setStatus('Descargando ' + requested + '...');
+    try {
+      const res = await fetch('/api/download?path=' + encodeURIComponent(path),
+                              { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const name = downloadName(res, requested);
+      setStatus('Descargando ' + name + '...');
+      const total = Number(res.headers.get('Content-Length')) || 0;
+      const chunks = [];
+      let received = 0;
+      let lastUi = 0;
+
+      if (res.body && res.body.getReader) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const part = await reader.read();
+          if (part.done) break;
+          chunks.push(part.value);
+          received += part.value.length;
+          if (Date.now() - lastUi > 150) {
+            setStatus('Descargando ' + name + '... ' + human(received) +
+                      (total ? ' / ' + human(total) : ''));
+            lastUi = Date.now();
+          }
+        }
+      } else {
+        const blob = await res.blob();
+        chunks.push(blob);
+        received = blob.size;
+      }
+
+      const blob = chunks[0] instanceof Blob
+        ? chunks[0]
+        : new Blob(chunks, { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      setStatus('Descargado ' + name + ' (' + human(received) + ')', 'ok');
+    } catch (e) {
+      setStatus('Error al descargar ' + requested + ': ' + e.message, 'err');
+    }
+  });
+
+  document.getElementById('zipPack').addEventListener('click', async function () {
+    const s = need(1);
+    if (!s) return;
+    const name = prompt('Nombre del ZIP (se creará en ' + cwd + '):',
+                        basename(s[0]) + '.zip');
+    if (name === null || !name.trim()) return;
+    await zipAction({ op: 'pack', src: s.slice(), dst: cwd, name: name.trim() },
+                    'Comprimiendo en la 3DS...');
+  });
+
+  document.getElementById('zipUnpack').addEventListener('click', async function () {
+    const s = need(1);
+    if (!s) return;
+    if (s.length !== 1) {
+      setStatus('Extrae un solo ZIP cada vez.', 'err');
+      return;
+    }
+    if (!confirm('Extraer ' + s[0] + ' en ' + cwd + '?')) return;
+    await zipAction({ op: 'unpack', src: s[0], dst: cwd },
+                    'Extrayendo en la 3DS...');
+  });
+
+  updateClip();
+  (async function () {
+    let start = '/';
+    try {
+      const data = await getJson('/api/dest');
+      if (data.path) start = data.path;
+    } catch (e) { /* si falla, empezamos en la raiz */ }
+    await load(start);
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enviar archivo a la 3DS</title>
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: #16324f;
+    background: linear-gradient(135deg, #dceeff, #f4f9ff 55%, #d8e7ff);
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 32px 16px;
+  }
+  .card {
+    width: min(620px, 100%);
+    background: #fff;
+    border-radius: 18px;
+    box-shadow: 0 14px 40px rgba(22, 50, 79, .16);
+    padding: 30px;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .sub { margin: 0 0 24px; color: #5c7894; }
+  .drop {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 170px;
+    margin: 0 auto;
+    border: 2px dashed #8ab4dc;
+    border-radius: 14px;
+    background: #f7fbff;
+    padding: 40px 24px;
+    text-align: center;
+    transition: .15s;
+    cursor: pointer;
+  }
+  .drop:hover, .drop.over { border-color: #2878c8; background: #eaf4ff; }
+  .drop strong { display: block; font-size: 18px; }
+  .drop span { color: #68859f; }
+  input[type=file] { display: none; }
+  .btn {
+    display: inline-block;
+    margin-top: 20px;
+    background: #2878c8;
+    color: #fff;
+    border: 0;
+    border-radius: 10px;
+    padding: 11px 22px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:disabled { background: #a9bfd3; cursor: default; }
+  .progress { margin-top: 22px; display: none; }
+  .bar { height: 12px; background: #e3edf6; border-radius: 99px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: #2e9e6b; transition: width .1s linear; }
+  .info { display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 14px; color: #5c7894; }
+  .info #name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .info #speed { white-space: nowrap; color: #208457; font-weight: 600; }
+  .info #percent { white-space: nowrap; }
+  .status { margin-top: 14px; min-height: 24px; font-weight: 600; }
+  .ok { color: #208457; }
+  .err { color: #c0392b; }
+  ul { margin: 12px 0 0; padding-left: 20px; color: #43627f; }
+  .pending { margin-top: 16px; }
+  .pending strong { font-size: 14px; color: #5c7894; }
+  .pending ul { margin: 6px 0 0; color: #16324f; }
+  .pending li { font-size: 14px; margin-bottom: 4px; word-break: break-all; }
+  .hint { margin-top: 26px; font-size: 13px; color: #7b93a8; border-top: 1px solid #e6eef6; padding-top: 14px; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>Enviar archivo a la 3DS</h1>
+  <p class="sub">Los archivos se guardan en la carpeta elegida en la pantalla baja de la consola.</p>
+
+  <label class="drop" id="drop">
+    <strong>Arrastra tus archivos aquí</strong>
+    <span>o haz clic para elegirlos</span>
+    <input type="file" id="file" multiple>
+  </label>
+
+  <button class="btn" id="send" disabled>Enviar</button>
+
+  <div class="pending" id="pending" hidden>
+    <strong>Archivos listos:</strong>
+    <ul id="pendingList"></ul>
+  </div>
+
+  <div class="progress" id="progress">
+    <div class="bar"><i id="fill"></i></div>
+    <div class="info"><span id="name"></span><span id="speed">0 B/s</span><span id="percent">0%</span></div>
+  </div>
+
+  <div class="status" id="status"></div>
+  <ul id="done"></ul>
+
+  <p class="hint">Mantén la aplicación abierta en la 3DS. No hace falta instalar nada en este equipo.</p>
+</main>
+
+<script>
+(function () {
+  const fileInput = document.getElementById('file');
+  const drop = document.getElementById('drop');
+  const sendBtn = document.getElementById('send');
+  const progress = document.getElementById('progress');
+  const fill = document.getElementById('fill');
+  const nameEl = document.getElementById('name');
+  const speedEl = document.getElementById('speed');
+  const percentEl = document.getElementById('percent');
+  const statusEl = document.getElementById('status');
+  const doneEl = document.getElementById('done');
+  const pending = document.getElementById('pending');
+  const pendingList = document.getElementById('pendingList');
+
+  let files = [];
+  let speed = 0, speedWindowStart = 0, speedWindowBytes = 0, lastLoaded = 0;
+
+  function human(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+    return (n / 1073741824).toFixed(2) + ' GB';
+  }
+
+  function setStatus(text, cls) {
+    statusEl.textContent = text;
+    statusEl.className = 'status ' + (cls || '');
+  }
+
+  function renderPending() {
+    pendingList.innerHTML = '';
+    for (const f of files) {
+      const li = document.createElement('li');
+      li.textContent = f.file.name + ' (' + human(f.file.size) + ') CRC ' + f.crc;
+      pendingList.appendChild(li);
+    }
+    pending.hidden = files.length === 0;
+  }
+
+  /* CRC-32 IEEE: se calcula aqui y la 3DS lo vuelve a calcular al recibir. */
+  const CRC_TABLE = (function () {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++)
+        c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(file) {
+    return new Promise(function (resolve, reject) {
+      const READ = 1024 * 1024;
+      const reader = new FileReader();
+      let offset = 0;
+      let crc = 0xFFFFFFFF;
+
+      function next() {
+        if (offset >= file.size) {
+          resolve(((crc ^ 0xFFFFFFFF) >>> 0).toString(16).padStart(8, '0'));
+          return;
+        }
+        reader.readAsArrayBuffer(file.slice(offset, Math.min(offset + READ, file.size)));
+      }
+
+      reader.onload = function () {
+        const bytes = new Uint8Array(reader.result);
+        for (let i = 0; i < bytes.length; i++)
+          crc = (CRC_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8)) >>> 0;
+        offset += bytes.length;
+        next();
+      };
+      reader.onerror = function () {
+        reject(reader.error || new Error('No se pudo leer el archivo'));
+      };
+      next();
+    });
+  }
+
+  async function addFiles(list) {
+    const arr = Array.from(list);
+    if (!arr.length) return;
+    sendBtn.disabled = true;
+    setStatus('Calculando CRC de ' + arr.length + ' archivo(s)...');
+    try {
+      for (const file of arr) {
+        files.push({ file: file, crc: await crc32(file) });
+        renderPending();
+      }
+      sendBtn.disabled = files.length === 0;
+      setStatus(files.length + ' archivo(s) listo(s), CRC calculado.');
+    } catch (e) {
+      sendBtn.disabled = files.length === 0;
+      setStatus('No se pudo calcular el CRC: ' + (e.message || e), 'err');
+    }
+  }
+
+  fileInput.addEventListener('change', function () {
+    addFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) { addFiles(e.dataTransfer.files); });
+
+  function resetSpeed() {
+    speed = 0;
+    speedWindowStart = 0;
+    speedWindowBytes = 0;
+    lastLoaded = 0;
+    speedEl.textContent = '0 B/s';
+  }
+
+  function progressUI(sum, total, extra) {
+    const now = performance.now();
+    if (sum < lastLoaded) lastLoaded = sum;
+    speedWindowBytes += sum - lastLoaded;
+    lastLoaded = sum;
+    if (!speedWindowStart) speedWindowStart = now;
+    const dt = now - speedWindowStart;
+    if (dt >= 500) {
+      speed = speedWindowBytes * 1000 / dt;
+      speedWindowStart = now;
+      speedWindowBytes = 0;
+    }
+    speedEl.textContent = human(speed) + '/s';
+    const pct = total ? Math.round(sum * 100 / total) : 100;
+    fill.style.width = pct + '%';
+    percentEl.textContent = pct + '%';
+    nameEl.textContent = extra;
+  }
+
+  function upload(entry) {
+    const file = entry.file;
+    resetSpeed();
+    return new Promise(function (resolve) {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', '/upload', true);
+      xhr.setRequestHeader('X-File-Name', encodeURIComponent(file.name));
+      xhr.setRequestHeader('X-File-CRC', entry.crc);
+      xhr.upload.onprogress = function (e) {
+        if (!e.lengthComputable) return;
+        progressUI(e.loaded, e.total,
+          file.name + ' - ' + human(e.loaded) + ' / ' + human(e.total));
+      };
+      xhr.onload = function () {
+        if (xhr.status === 200) resolve(true);
+        else resolve((xhr.responseText || ('Error HTTP ' + xhr.status)).replace(/<[^>]+>/g, ' ').trim());
+      };
+      xhr.onerror = function () { resolve('No se pudo conectar con la 3DS.'); };
+      xhr.send(file);
+    });
+  }
+
+  sendBtn.addEventListener('click', async function () {
+    if (!files.length) return;
+    sendBtn.disabled = true;
+    progress.style.display = 'block';
+    const queue = files;
+    files = [];
+    renderPending();
+
+    for (const entry of queue) {
+      const file = entry.file;
+      setStatus('Enviando ' + file.name + '...');
+      resetSpeed();
+      fill.style.width = '0%';
+      percentEl.textContent = '0%';
+      nameEl.textContent = file.name + ' - ' + human(file.size);
+      const result = await upload(entry);
+      const li = document.createElement('li');
+      if (result === true) {
+        li.textContent = 'Guardado: ' + file.name + ' (CRC ' + entry.crc + ' correcto)';
+        li.className = 'ok';
+        setStatus('Guardado: ' + file.name + ' (CRC correcto)', 'ok');
+      } else {
+        li.textContent = 'Error con ' + file.name + ': ' + result;
+        li.className = 'err';
+        setStatus('Error con ' + file.name, 'err');
+      }
+      doneEl.appendChild(li);
+    }
+
+    progress.style.display = 'none';
+    sendBtn.disabled = files.length !== 0;
+  });
+})();
+</script>
+</body>
+</html>

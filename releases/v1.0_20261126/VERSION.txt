@@ -1,0 +1,36 @@
+Recibe3DS v1.0 - 2026-11-26
+============================
+
+Primera version final. Conservada para no perderla mientras se sigue
+optimizando la copia de trabajo (Recibe3DS.3dsx en la raiz del proyecto).
+
+Configuracion
+-------------
+- HTTP/1.0 sobre TCP, puerto 8080, una sola conexion por archivo.
+- SOCU:   2 MB de contexto (0x200000).
+- TCP:    SO_RCVBUF = 65535 B aplicado antes de bind()/listen().
+          65536 desborda y rompe la conexion (ERR_EMPTY_RESPONSE).
+- SD:     WRITE_CHUNK = 65536 B, dos buffers alternos.
+- Hilo escritor en segundo plano: la recepcion no se detiene mientras
+  se escribe en la SD.
+- CRC-32 calculado en el navegador y verificado en la 3DS.
+- Contador de segundos en pantalla (en directo y al terminar).
+- Primera linea de la pantalla alta: "=== RECEPTOR ARCHIVOS 3DS === por dmlan".
+
+Medicion con el archivo de referencia
+-------------------------------------
+  Tiempo: 90 s
+  Red 75342ms/2138
+  SD  37892ms/1298
+  Win TCP 65535 B
+  CRC OK
+
+Comparaciones descartadas con el mismo archivo
+----------------------------------------------
+  Sin hilo escritor, 64 KB:      118 s
+  Con hilo escritor, 128 KB:      94 s
+  Con hilo escritor, 64 KB:       90 s  <-- esta version
+
+Esta carpeta es una copia completa y autonoma: contiene el binario,
+el SMDH, el Makefile, el icono y el codigo fuente exacto de esta version.
+Para usarla, copia el .3dsx (y el .smdh) a SD:/3ds/Recibe3DS/.

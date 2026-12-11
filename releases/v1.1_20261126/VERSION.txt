@@ -1,0 +1,53 @@
+Recibe3DS v1.1 - 2026-11-26
+============================
+
+Version base actual. Conserva v1.0 intacta en releases/v1.0_20261126/
+para poder comparar o revertir. El Recibe3DS.3dsx de la raiz del proyecto
+es exactamente el binario de esta carpeta.
+
+Configuracion
+-------------
+- HTTP/1.0 sobre TCP, puerto 8080, una sola conexion por archivo.
+- SOCU:   2 MB de contexto (0x200000), alineado a 0x1000.
+- TCP:    SO_RCVBUF = 65535 B aplicado antes de bind()/listen().
+          65536 desborda y rompe la conexion (ERR_EMPTY_RESPONSE).
+          131071 es rechazado por SOCU y deja la ventana en 8192 B.
+- SD:     WRITE_CHUNK = 65536 B.
+- Cola circular de 8 bloques de 64 KB entre el lector y el hilo escritor
+  (include/circular_queue.hh de 3hs): el lector nunca espera a la SD.
+- Archivo abierto con FSUSER_OpenFileDirectly() y tamano reservado con
+  FSFILE_SetSize() antes de recibir, como hace 3hs.
+- Cada bloque se escribe con FSFILE_Write(..., FS_WRITE_FLUSH).
+- Un hilo escritor, core 0, prioridad 0x20, VBlank activo.
+- aptSetSleepAllowed(false) + NDMU_EnterExclusiveState() + NDMU_LockState()
+  durante la subida (ctr/dmn.cc de 3hs).
+- aptSetHomeAllowed(false) durante la transferencia.
+- CRC-32 calculado en el navegador y verificado en la 3DS; si falla, el
+  archivo se borra y el error se muestra en rojo en ambas pantallas.
+- START cancela la subida y borra el parcial.
+- Primera linea de la pantalla alta: "=== RECEPTOR ARCHIVOS 3DS === por dmlan".
+
+Medicion con el archivo de referencia
+-------------------------------------
+  Tiempo: 78 s
+  Red 64798ms/1976
+  SD  27353ms/1298
+  Bloque SD 65504 B
+  Win TCP 65535 B
+  CRC OK
+
+Comparacion con el mismo archivo
+--------------------------------
+  v1.0 (2 buffers, sin NDM lock):        90 s, SD 37892ms
+  v1.0 + bloqueo WiFi/NDM:               78 s, SD 38215ms
+  2 POST + escritor por parte:           80 s (descartado)
+  2 POST + cola de 8:                    88 s, CRC incorrecto (descartado)
+  v1.1 (cola 8 + FS + Home lock):        78 s, SD 27353ms  <-- esta version
+
+La red sigue siendo el techo (~1,3 MB/s). La version 1.1 no baja el tiempo
+total respecto a 78 s, pero la SD tarda 11 s menos y la velocidad mostrada
+es mas constante porque el lector no se bloquea esperando buffers.
+
+Esta carpeta es una copia completa y autonoma: contiene el binario,
+el SMDH, el Makefile, el icono y el codigo fuente exacto de esta version.
+Para usarla, copia Recibe3DS.3dsx y Recibe3DS.smdh a SD:/3ds/Recibe3DS/.
